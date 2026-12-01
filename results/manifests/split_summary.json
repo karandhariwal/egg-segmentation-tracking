@@ -1,0 +1,35 @@
+{
+  "generated_at": "2026-12-01T20:18:18.835770+00:00",
+  "inventory_path": "results/manifests/inventory.csv",
+  "seed": 42,
+  "dev_ratio": 0.8,
+  "include_unlabeled": false,
+  "excluded_unlabeled_count": 2,
+  "total_images": 108,
+  "total_groups": 108,
+  "development": {
+    "images": 86,
+    "groups": 86,
+    "image_fraction": 0.7963,
+    "group_fraction": 0.7963
+  },
+  "evaluation": {
+    "images": 22,
+    "groups": 22,
+    "image_fraction": 0.2037,
+    "group_fraction": 0.2037
+  },
+  "leakage_check": {
+    "passed": true,
+    "total_images": 108,
+    "total_groups": 108,
+    "development_images": 86,
+    "development_groups": 86,
+    "evaluation_images": 22,
+    "evaluation_groups": 22,
+    "overlapping_source_ids": 0,
+    "overlapping_file_hashes": 0,
+    "overlapping_pixel_hashes": 0,
+    "overlapping_group_ids": 0
+  }
+}

@@ -1,0 +1,55 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# Packaging / build artifacts
+build/
+dist/
+*.egg-info/
+.eggs/
+
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+
+# Testing & linter caches
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Model checkpoints & weights (keep large binaries out of Git)
+checkpoints/
+weights/
+models/
+*.pth
+*.pt
+*.ckpt
+*.safetensors
+*.onnx
+
+# External or rendered videos
+data/video/
+videos/
+*.mp4
+*.avi
+*.mov
+*.mkv
+*.webm
+
+# Generated results (keep small manifest files under results/manifests/ if desired)
+results/*
+!results/manifests/
+results/manifests/*
+!results/manifests/*.csv
+!results/manifests/*.json
+
+# OS / IDE metadata
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

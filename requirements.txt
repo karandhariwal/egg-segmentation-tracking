@@ -1,0 +1,17 @@
+# Core dependencies for egg-segmentation-tracking (Phases 0-5)
+numpy>=1.24
+pandas>=2.0
+matplotlib>=3.7
+opencv-python>=4.8
+pillow>=10.0
+pyyaml>=6.0
+scikit-image>=0.21
+scipy>=1.11
+tqdm>=4.65
+
+# Development and testing tools
+pytest>=8.0
+ruff>=0.4
+
+# Optional SAM dependencies (install manually when running Phase 2):
+# pip install ".[sam]"
