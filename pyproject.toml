@@ -34,6 +34,7 @@ sam = [
 [project.scripts]
 egg-inventory = "egg_tracker.inventory:main"
 egg-split = "egg_tracker.split:main"
+egg-reference-masks = "egg_tracker.reference_masks:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
