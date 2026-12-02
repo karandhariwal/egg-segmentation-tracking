@@ -14,17 +14,22 @@ from PIL import Image
 
 from egg_tracker.reference_masks import (
     REFERENCE_MASK_LABEL,
+    REFERENCE_MASK_OVERRIDE_LABEL,
+    AmbiguityConfig,
     ConfigValidationError,
+    MetaSamBackend,
     OutputConfig,
     PromptStrategyConfig,
     RawCandidate,
     ReferenceMaskConfig,
     SelectionConfig,
+    assess_ambiguity,
     build_output_paths,
     deduplicate_candidates,
     evaluate_candidate,
     load_config,
     load_labeled_manifest,
+    load_prompt_overrides,
     run_reference_mask_pipeline,
     select_best_candidate,
     validate_config,
@@ -288,6 +293,273 @@ class _FakeSamBackend:
                 source_prompt="automatic_grid",
             ),
         ], prompt_meta
+
+    def predict_with_points(
+        self,
+        image_rgb: np.ndarray,
+        positive_points_norm: Any,
+        negative_points_norm: Any,
+        multimask_output: bool = True,
+    ) -> tuple[list[RawCandidate], dict[str, Any]]:
+        height, width = image_rgb.shape[:2]
+        pos_pt = positive_points_norm[0]
+        cx = int(round(pos_pt[0] * (width - 1)))
+        cy = int(round(pos_pt[1] * (height - 1)))
+        guided_egg = _ellipse_mask(
+            (height, width),
+            center_xy=(cx, cy),
+            axes_ab=(width // 5, height // 6),
+        )
+        return [
+            RawCandidate(
+                mask=guided_egg,
+                sam_predicted_iou=0.96,
+                source_prompt="manual_override_m0",
+            )
+        ], {
+            "positive_points_px": [[cx, cy]],
+            "negative_points_px": [],
+            "image_encoder_calls": 0,
+        }
+
+
+def test_single_encode_hybrid_matches_double_encode_and_halves_encoder_calls() -> None:
+    shape = (120, 120)
+    egg_mask = _ellipse_mask(shape, center_xy=(60, 60), axes_ab=(26, 19))
+    other_mask = _ellipse_mask(shape, center_xy=(30, 30), axes_ab=(18, 14))
+
+    class _CountingPredictor:
+        def __init__(self) -> None:
+            self.encode_calls = 0
+            self.is_image_set = False
+            self.features = None
+
+        def set_image(self, image: np.ndarray, image_format: str = "RGB") -> None:
+            self.encode_calls += 1
+            self.is_image_set = True
+            self.features = f"feat:{image.shape}"
+
+        def reset_image(self) -> None:
+            self.is_image_set = False
+            self.features = None
+
+        def predict(
+            self,
+            point_coords: np.ndarray,
+            point_labels: np.ndarray,
+            multimask_output: bool = True,
+        ) -> tuple[np.ndarray, np.ndarray, None]:
+            assert self.is_image_set
+            return (np.stack([egg_mask]), np.array([0.92], dtype=np.float32), None)
+
+    class _FakeAutoGenerator:
+        def __init__(self) -> None:
+            self.predictor = _CountingPredictor()
+
+        def generate(self, image: np.ndarray) -> list[dict[str, Any]]:
+            self.predictor.set_image(image)
+            assert self.predictor.is_image_set
+            res = [
+                {
+                    "segmentation": other_mask,
+                    "predicted_iou": 0.90,
+                    "stability_score": 0.91,
+                    "point_coords": [[30.0, 30.0]],
+                },
+                {
+                    "segmentation": egg_mask,
+                    "predicted_iou": 0.94,
+                    "stability_score": 0.95,
+                    "point_coords": [[60.0, 60.0]],
+                },
+            ]
+            self.predictor.reset_image()
+            return res
+
+    class _DummyTorch:
+        @staticmethod
+        def inference_mode():
+            import contextlib
+
+            return contextlib.nullcontext()
+
+    image_rgb = np.zeros((120, 120, 3), dtype=np.uint8)
+    image_rgb[40:80, 40:80] = 200
+
+    # Construct backend without loading weights on disk.
+    backend_single = MetaSamBackend.__new__(MetaSamBackend)
+    backend_single._torch = _DummyTorch()
+    backend_single._device = "cpu"
+    backend_single._checkpoint_id = "synthetic"
+    backend_single._auto_generator = _FakeAutoGenerator()
+    backend_single._predictor = backend_single._auto_generator.predictor
+    backend_single._encoded_digest = None
+
+    cands_single, meta_single = backend_single.generate_candidates(
+        image_rgb,
+        PromptStrategyConfig(mode="hybrid", single_encode_hybrid=True),
+    )
+
+    backend_double = MetaSamBackend.__new__(MetaSamBackend)
+    backend_double._torch = _DummyTorch()
+    backend_double._device = "cpu"
+    backend_double._checkpoint_id = "synthetic"
+    backend_double._auto_generator = _FakeAutoGenerator()
+    backend_double._predictor = backend_double._auto_generator.predictor
+    backend_double._encoded_digest = None
+
+    cands_double, meta_double = backend_double.generate_candidates(
+        image_rgb,
+        PromptStrategyConfig(mode="hybrid", single_encode_hybrid=False),
+    )
+
+    assert backend_single._auto_generator.predictor.encode_calls == 1
+    assert meta_single["image_encoder_calls"] == 1
+    assert backend_double._auto_generator.predictor.encode_calls == 2
+    assert meta_double["image_encoder_calls"] == 2
+
+    assert len(cands_single) == len(cands_double)
+    for cs, cd in zip(cands_single, cands_double, strict=True):
+        assert np.array_equal(cs.mask, cd.mask)
+        assert cs.sam_predicted_iou == pytest.approx(cd.sam_predicted_iou)
+        assert cs.source_prompt == cd.source_prompt
+
+
+def test_ambiguity_assessment_flags_close_candidates_and_passes_clear_winner() -> None:
+    shape = (200, 200)
+    sel_cfg = SelectionConfig()
+    amb_cfg = AmbiguityConfig(
+        enabled=True,
+        min_score_margin=0.08,
+        competitive_score_delta=0.08,
+        competitive_min_score=0.80,
+        max_plausible_candidates=1,
+        min_confident_score=0.80,
+    )
+
+    # Case 1: Two nearly equal plausible eggs -> ambiguous.
+    egg_a = _ellipse_mask(shape, center_xy=(80, 80), axes_ab=(30, 22))
+    egg_b = _ellipse_mask(shape, center_xy=(122, 118), axes_ab=(30, 22))
+    cands_amb = [
+        RawCandidate(mask=egg_a, sam_predicted_iou=0.92, source_prompt="auto"),
+        RawCandidate(mask=egg_b, sam_predicted_iou=0.92, source_prompt="auto"),
+    ]
+    idx_amb, evals_amb, _ = select_best_candidate(cands_amb, shape, (0.5, 0.5), sel_cfg)
+    amb = assess_ambiguity(cands_amb, evals_amb, idx_amb, amb_cfg)
+    assert amb.is_ambiguous is True
+    assert any("low_score_margin" in r for r in amb.reasons)
+    assert any("multiple_plausible_candidates" in r for r in amb.reasons)
+
+    # Case 2: Clear single central egg -> not ambiguous.
+    central_egg = _ellipse_mask(shape, center_xy=(100, 100), axes_ab=(36, 26))
+    weak_corner = _ellipse_mask(shape, center_xy=(35, 35), axes_ab=(24, 18))
+    cands_clear = [
+        RawCandidate(mask=central_egg, sam_predicted_iou=0.96, source_prompt="auto"),
+        RawCandidate(mask=weak_corner, sam_predicted_iou=0.70, source_prompt="auto"),
+    ]
+    idx_clear, evals_clear, _ = select_best_candidate(cands_clear, shape, (0.5, 0.5), sel_cfg)
+    clear = assess_ambiguity(cands_clear, evals_clear, idx_clear, amb_cfg)
+    assert clear.is_ambiguous is False
+    assert clear.reasons == ()
+
+
+def test_overrides_yaml_validation_and_auditability(tmp_path: Path) -> None:
+    import yaml
+
+    data_root = tmp_path / "repo"
+    (data_root / "train" / "egg").mkdir(parents=True)
+    rel_img = "train/egg/ambig_01.rf.111.jpg"
+    Image.new("RGB", (200, 200), color=(200, 190, 180)).save(data_root / rel_img, format="JPEG")
+
+    manifest_path = data_root / "results" / "manifests" / "split.csv"
+    manifest_path.parent.mkdir(parents=True)
+    pd.DataFrame(
+        [{"relative_path": rel_img, "split": "development", "source_id": "ambig_01"}]
+    ).to_csv(manifest_path, index=False)
+
+    overrides_path = data_root / "overrides.yaml"
+    overrides_path.write_text(
+        yaml.safe_dump(
+            {
+                "overrides": {
+                    rel_img: {
+                        "reason": "Select upper egg instead of lower decoy.",
+                        "reviewer": "unit_test",
+                        "positive_points_norm": [[0.5, 0.25]],
+                        "negative_points_norm": [[0.5, 0.75]],
+                    }
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    loaded_ov = load_prompt_overrides(overrides_path)
+    assert rel_img in loaded_ov
+
+    # Invalid override (missing reason) must raise ConfigValidationError.
+    bad_ov = tmp_path / "bad_overrides.yaml"
+    bad_ov.write_text(
+        yaml.safe_dump({"overrides": {rel_img: {"positive_points_norm": [[0.5, 0.5]]}}}),
+        encoding="utf-8",
+    )
+    with pytest.raises(ConfigValidationError, match="reason"):
+        load_prompt_overrides(bad_ov)
+
+    class _AmbiguousFakeBackend(_FakeSamBackend):
+        def generate_candidates(
+            self, image_rgb: np.ndarray, prompt_strategy: PromptStrategyConfig
+        ) -> tuple[list[RawCandidate], dict[str, Any]]:
+            h, w = image_rgb.shape[:2]
+            decoy = _ellipse_mask((h, w), center_xy=(100, 130), axes_ab=(30, 22))
+            real = _ellipse_mask((h, w), center_xy=(100, 68), axes_ab=(30, 22))
+            return [
+                RawCandidate(mask=decoy, sam_predicted_iou=0.92, source_prompt="auto"),
+                RawCandidate(mask=real, sam_predicted_iou=0.92, source_prompt="auto"),
+            ], {
+                "mode": prompt_strategy.mode,
+                "center_prompt_norm": list(prompt_strategy.center_prompt_norm),
+                "predictor_points_px": [[w * 0.5, h * 0.5]],
+                "image_encoder_calls": 1,
+            }
+
+    out_dir = data_root / "results" / "ref"
+    base_cfg = ReferenceMaskConfig()
+    cfg = validate_config(
+        ReferenceMaskConfig(
+            sam=base_cfg.sam,
+            seed=42,
+            input=type(base_cfg.input)(
+                manifest_path=manifest_path,
+                data_root=data_root,
+                splits=("development",),
+                exclude_unlabeled=True,
+            ),
+            output=OutputConfig(
+                output_dir=out_dir,
+                contact_sheet_path=out_dir / "contact_sheet.png",
+                summary_csv_path=out_dir / "summary.csv",
+                summary_json_path=out_dir / "summary.json",
+            ),
+            prompt_strategy=PromptStrategyConfig(prompt_overrides_path=overrides_path),
+            selection=base_cfg.selection,
+        )
+    )
+
+    summary = run_reference_mask_pipeline(config=cfg, backend=_AmbiguousFakeBackend())
+    assert summary["automatic_ambiguous_count"] == 1
+    assert summary["selected_with_override_count"] == 1
+    assert summary["ambiguous_count"] == 0
+    assert summary["is_human_ground_truth"] is False
+
+    meta_path = out_dir / "metadata" / "train" / "egg" / "ambig_01.rf.111.json"
+    meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    assert meta["mask_type"] == REFERENCE_MASK_OVERRIDE_LABEL
+    assert meta["is_human_ground_truth"] is False
+    assert meta["automatic_status"] == "ambiguous"
+    assert meta["status"] == "selected_with_override"
+    assert meta["automatic_result"]["is_ambiguous"] is True
+    assert meta["override_result"]["override_applied"] is True
+    assert Path(meta["output_files"]["ambiguous_candidates_sheet_png"]).exists()
 
 
 def test_pipeline_offline_end_to_end_creates_labeled_outputs(tmp_path: Path) -> None:

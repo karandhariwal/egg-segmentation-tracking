@@ -35,6 +35,11 @@ sam = [
 egg-inventory = "egg_tracker.inventory:main"
 egg-split = "egg_tracker.split:main"
 egg-reference-masks = "egg_tracker.reference_masks:main"
+egg-benchmark-eligibility = "egg_tracker.benchmark_eligibility:main"
+egg-classical = "egg_tracker.classical:main"
+egg-experiments = "egg_tracker.experiments:main"
+egg-evaluate = "egg_tracker.evaluate:main"
+egg-track-video = "egg_tracker.track_video:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

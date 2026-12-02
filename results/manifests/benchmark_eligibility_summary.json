@@ -1,0 +1,60 @@
+{
+  "policy_note": "Pretrained SAM masks are model-generated reference masks, not human ground truth. Ambiguous and failed pretrained masks cannot be treated as equally reliable reference masks. All 106 generated masks (and 2 failure records) are preserved, while benchmark reporting separates primary (clean automatic), secondary (clean automatic + documented prompt-guided), and optional full analysis (including ambiguous masks).",
+  "source_summary_csv": "results/reference_masks_full/summary.csv",
+  "generated_at": "2026-12-02T00:08:58.076634+00:00",
+  "total_images": 108,
+  "counts_by_split": {
+    "development": {
+      "primary_evaluation_eligible_only": 63,
+      "secondary_evaluation_eligible_delta": 1,
+      "review_only": 20,
+      "excluded": 2,
+      "total": 86,
+      "primary_cohort_total": 63,
+      "secondary_cohort_total": 64,
+      "valid_masks_total": 84
+    },
+    "evaluation": {
+      "primary_evaluation_eligible_only": 17,
+      "secondary_evaluation_eligible_delta": 0,
+      "review_only": 5,
+      "excluded": 0,
+      "total": 22,
+      "primary_cohort_total": 17,
+      "secondary_cohort_total": 17,
+      "valid_masks_total": 22
+    }
+  },
+  "totals": {
+    "primary_evaluation_eligible_only": 80,
+    "secondary_evaluation_eligible_delta": 1,
+    "review_only": 25,
+    "excluded": 2,
+    "total": 108,
+    "primary_cohort_total": 80,
+    "secondary_cohort_total": 81,
+    "valid_masks_total": 106
+  },
+  "prompt_guided_overrides": [
+    {
+      "relative_path": "train/egg/not_damaged_117_jpg.rf.d25ded9e7408f9b89b3cfb3de581f6a6.jpg",
+      "split": "development",
+      "source_id": "not_damaged_117_jpg",
+      "mask_path": "results/reference_masks_full/masks/train/egg/not_damaged_117_jpg.rf.d25ded9e7408f9b89b3cfb3de581f6a6.png"
+    }
+  ],
+  "excluded_images": [
+    {
+      "relative_path": "train/egg/not_damaged_10_jpg.rf.2347ffa54eea250ab240def10a3eb78f.jpg",
+      "split": "development",
+      "source_id": "not_damaged_10_jpg",
+      "failure_reason": "all_185_candidates_rejected (area_too_small:179, aspect_ratio_out_of_range:55, low_ellipse_iou:47, low_solidity:39, area_too_large:2, excessive_border_contact:2)"
+    },
+    {
+      "relative_path": "train/egg/not_damaged_124_jpg.rf.931f62b8d40a093039633b898e0e9114.jpg",
+      "split": "development",
+      "source_id": "not_damaged_124_jpg",
+      "failure_reason": "all_33_candidates_rejected (area_too_small:20, aspect_ratio_out_of_range:10, low_ellipse_iou:9, low_solidity:9, low_sam_confidence:2, area_too_large:1, excessive_border_contact:1, low_total_score:1)"
+    }
+  ]
+}

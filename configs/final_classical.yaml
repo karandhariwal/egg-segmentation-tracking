@@ -1,0 +1,45 @@
+# Phase 4 Locked Classical Segmentation Configuration
+# Immutable copy of `exp04_revised_candidate_filtering` from `configs/experiments.yaml`.
+# Locked prior to held-out `evaluation` split inference. Do NOT modify after evaluation.
+
+name: exp04_revised_candidate_filtering
+preprocess:
+  blur_method: gaussian
+  blur_ksize: 5
+  clahe_enabled: true
+  clahe_clip_limit: 1.5
+  clahe_grid_size: 8
+threshold:
+  channel: hsv_v_low_sat
+  method: adaptive_mean
+  polarity: bright
+  adaptive_block_size: 201
+  adaptive_c: -12.0
+morphology:
+  open_ksize: 5
+  open_iterations: 1
+  close_ksize: 7
+  close_iterations: 1
+  fill_holes: true
+watershed:
+  enabled: false
+  dist_ratio_thresh: 0.45
+  min_peak_distance: 25
+candidates:
+  min_area_fraction: 0.015
+  max_area_fraction: 0.55
+  ideal_area_min: 0.04
+  ideal_area_max: 0.35
+  min_solidity: 0.55
+  min_aspect_ratio: 1.0
+  max_aspect_ratio: 2.4
+  ideal_aspect_min: 1.1
+  ideal_aspect_max: 1.75
+  min_ellipse_iou: 0.4
+  max_border_touch_fraction: 0.55
+  min_total_score: 0.5
+  weights:
+    centrality: 0.35
+    area_plausibility: 0.2
+    solidity: 0.2
+    ellipse_likeness: 0.25

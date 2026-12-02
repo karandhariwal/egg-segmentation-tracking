@@ -1,0 +1,69 @@
+# Phase 5 Video Tracking Configuration
+# Separate from `configs/final_classical.yaml` (which remains locked for Phase 4).
+# Reuses `final_classical.yaml` preprocessing, thresholding, and morphology while
+# extracting multiple plausible egg instances per frame for persistent tracking.
+
+classical_config_path: "configs/final_classical.yaml"
+
+extraction:
+  # Multi-egg video frames can place eggs anywhere in the frame (not only center),
+  # and each egg may cover a smaller area fraction than in still close-up images.
+  watershed_enabled: false
+  watershed_dist_ratio_thresh: 0.45
+  watershed_min_peak_distance: 25
+  per_component_watershed: true
+  min_area_px: 100
+  # Reject low-brightness table reflections/glare (real white eggs have hsv_v_low_sat >= 215,
+  # whereas glossy brown-table reflections stay <= 90).
+  min_feature_mean: 140.0
+  min_area_fraction: 0.008
+  max_area_fraction: 0.45
+  ideal_area_min: 0.01
+  ideal_area_max: 0.25
+  min_solidity: 0.85
+  min_aspect_ratio: 1.0
+  max_aspect_ratio: 2.2
+  ideal_aspect_min: 1.1
+  ideal_aspect_max: 1.75
+  min_ellipse_iou: 0.80
+  max_border_touch_fraction: 0.55
+  min_total_score: 0.75
+  max_instances_per_frame: 50
+  weights:
+    centrality: 0.0
+    area_plausibility: 0.30
+    solidity: 0.35
+    ellipse_likeness: 0.35
+
+tracker:
+  max_centroid_distance_px: 85.0
+  use_mask_iou: true
+  distance_weight: 0.70
+  iou_weight: 0.30
+  min_iou_gate: 0.0
+  max_missed_frames: 5
+  min_hits_to_confirm: 2
+  use_velocity_prediction: true
+  velocity_ema_alpha: 0.70
+  velocity_damping: 0.85
+  # Phase 5C conservative dormant re-identification (separate from short-term coasting).
+  reid_enabled: true
+  reid_max_dormant_frames: 45
+  reid_max_distance_px: 120.0
+  reid_min_area_ratio: 0.65
+  reid_min_confidence: 0.70
+  reid_min_hits_to_retain: 2
+  reid_weight_position: 0.35
+  reid_weight_time: 0.15
+  reid_weight_size: 0.25
+  reid_weight_appearance: 0.15
+  reid_weight_iou: 0.10
+
+render:
+  mask_alpha: 0.35
+  contour_thickness: 2
+  bbox_thickness: 2
+  centroid_radius: 4
+  font_scale: 0.55
+  show_occluded: true
+  codec: "mp4v"

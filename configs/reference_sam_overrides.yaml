@@ -1,0 +1,19 @@
+# Reviewed per-image SAM point-prompt overrides for ambiguous images.
+# IMPORTANT: Overrides provide human prompt guidance (positive/negative points)
+# to SAM for resolving ambiguous candidates. Resulting masks remain
+# "pretrained-model reference masks with human prompt guidance", NOT ground truth.
+
+overrides:
+  "train/egg/not_damaged_117_jpg.rf.d25ded9e7408f9b89b3cfb3de581f6a6.jpg":
+    reason: >-
+      Automatic hybrid selection scored an empty egg-tray cup (#12, score=0.8193)
+      nearly equal to the partially occluded egg near the top (#13, score=0.8026;
+      margin=0.0167). Prompt guidance selects the actual egg while suppressing the
+      tray cup and occluding fridge bar.
+    reviewer: "phase2_smoke_review"
+    positive_points_norm:
+      - [0.51, 0.29]
+      - [0.75, 0.28]
+    negative_points_norm:
+      - [0.61, 0.64]
+      - [0.64, 0.28]

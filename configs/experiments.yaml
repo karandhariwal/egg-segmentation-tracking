@@ -1,0 +1,303 @@
+# Phase 3 Classical OpenCV Segmentation Experiments Configuration
+# STRICT SPLIT POLICY: Experiments evaluate ONLY on the `development` split
+# against Phase 2 eligible pretrained SAM reference masks (NOT human ground truth).
+# Tuning and reporting for Experiments 2-5 use strictly the primary development cohort
+# (63 clean automatic SAM reference masks).
+
+eligibility_manifest_path: "results/manifests/benchmark_eligibility.csv"
+data_root: "."
+output_dir: "results/experiments"
+save_overlays: true
+qualitative_grid_count: 9
+
+scope:
+  split: "development"
+  include_secondary: false
+  include_optional_full: false
+  iou_success_threshold: 0.50
+
+experiments:
+  - id: "exp01_baseline_gray_otsu"
+    enabled: false
+    hypothesis: >-
+      A simple grayscale Gaussian-smoothed Otsu threshold with border-aware
+      polarity, morphological opening/closing, hole filling, and egg-geometry
+      candidate ranking provides an interpretable classical OpenCV baseline.
+    exact_change: "Baseline configuration (no prior changes)."
+    qualitative_result: "Baseline visual grid generated; 21/63 succeeded, 30/63 rejected, 12/63 over-segmented or wrong region."
+    decision: "baseline"
+    reason: "Initial Phase 3 baseline run before any parameter or color-space tuning."
+    pipeline:
+      name: "exp01_baseline_gray_otsu"
+      preprocess:
+        blur_method: "gaussian"
+        blur_ksize: 5
+        clahe_enabled: false
+        clahe_clip_limit: 2.0
+        clahe_grid_size: 8
+      threshold:
+        channel: "gray"
+        method: "otsu"
+        polarity: "auto_border"
+        adaptive_block_size: 51
+        adaptive_c: 2.0
+      morphology:
+        open_ksize: 5
+        open_iterations: 1
+        close_ksize: 7
+        close_iterations: 1
+        fill_holes: true
+      watershed:
+        enabled: false
+        dist_ratio_thresh: 0.45
+        min_peak_distance: 25
+      candidates:
+        min_area_fraction: 0.015
+        max_area_fraction: 0.65
+        ideal_area_min: 0.04
+        ideal_area_max: 0.38
+        min_solidity: 0.75
+        min_aspect_ratio: 1.00
+        max_aspect_ratio: 2.60
+        ideal_aspect_min: 1.10
+        ideal_aspect_max: 1.75
+        min_ellipse_iou: 0.65
+        max_border_touch_fraction: 0.40
+        min_total_score: 0.35
+        weights:
+          centrality: 0.35
+          area_plausibility: 0.20
+          solidity: 0.20
+          ellipse_likeness: 0.25
+
+  - id: "exp02_hsv_whiteness_otsu"
+    enabled: true
+    hypothesis: >-
+      Replacing grayscale luminance with an HSV bright-achromatic channel
+      (hsv_v_low_sat = V * clip(1 - 2*S/255, 0, 1)) and bright polarity will
+      separate light neutral eggs from similarly bright colored/skin/warm
+      backgrounds while preventing auto_border polarity inversion on bright walls.
+    exact_change: >-
+      threshold.channel: gray -> hsv_v_low_sat; threshold.polarity: auto_border -> bright
+      (data-informed: 62/63 dev eggs are brighter in L/V and 56/63 have lower S than
+      background, whereas auto_border inverted 18/63 images due to bright border walls).
+    qualitative_result: "Best (0.95-0.99) cleanly isolates eggs on pink/orange backgrounds (e.g. not_damaged_130); median (0.17-0.22) still merges with neutral foil/tile; worst (0.00) on white-on-white."
+    decision: "keep_intermediate"
+    reason: "Improves mean IoU and det. success over baseline via HSV saturation suppression and fixed bright polarity."
+    pipeline:
+      name: "exp02_hsv_whiteness_otsu"
+      preprocess:
+        blur_method: "gaussian"
+        blur_ksize: 5
+        clahe_enabled: false
+        clahe_clip_limit: 2.0
+        clahe_grid_size: 8
+      threshold:
+        channel: "hsv_v_low_sat"
+        method: "otsu"
+        polarity: "bright"
+        adaptive_block_size: 51
+        adaptive_c: 2.0
+      morphology:
+        open_ksize: 5
+        open_iterations: 1
+        close_ksize: 7
+        close_iterations: 1
+        fill_holes: true
+      watershed:
+        enabled: false
+        dist_ratio_thresh: 0.45
+        min_peak_distance: 25
+      candidates:
+        min_area_fraction: 0.015
+        max_area_fraction: 0.65
+        ideal_area_min: 0.04
+        ideal_area_max: 0.38
+        min_solidity: 0.75
+        min_aspect_ratio: 1.00
+        max_aspect_ratio: 2.60
+        ideal_aspect_min: 1.10
+        ideal_aspect_max: 1.75
+        min_ellipse_iou: 0.65
+        max_border_touch_fraction: 0.40
+        min_total_score: 0.35
+        weights:
+          centrality: 0.35
+          area_plausibility: 0.20
+          solidity: 0.20
+          ellipse_likeness: 0.25
+
+  - id: "exp03_hsv_clahe_adaptive_mean"
+    enabled: true
+    hypothesis: >-
+      Adding mild CLAHE (clip_limit=1.5, grid=8) and replacing global Otsu with
+      large-window adaptive_mean thresholding (block_size=201, C=-12.0) on
+      hsv_v_low_sat will handle uneven illumination, shadows, and 3-mode
+      backlit scenes where global Otsu merges eggs with bright backgrounds.
+    exact_change: >-
+      preprocess.clahe_enabled: false -> true (clip_limit: 2.0 -> 1.5, grid_size: 8);
+      threshold.method: otsu -> adaptive_mean (adaptive_block_size: 51 -> 201,
+      adaptive_c: 2.0 -> -12.0). Block 201 exceeds typical egg half-width in 640px frames
+      to avoid hollowing egg interiors while C=-12 suppresses background noise.
+    qualitative_result: "Best (0.95-0.98); median rises to 0.54-0.63, recovering eggs on printed plate, rice, and foil (not_damaged_39/107/119); worst (0.00) on white tiles/hand."
+    decision: "keep_intermediate"
+    reason: "Substantially improves mean IoU, median IoU, and det. success under uneven illumination."
+    pipeline:
+      name: "exp03_hsv_clahe_adaptive_mean"
+      preprocess:
+        blur_method: "gaussian"
+        blur_ksize: 5
+        clahe_enabled: true
+        clahe_clip_limit: 1.5
+        clahe_grid_size: 8
+      threshold:
+        channel: "hsv_v_low_sat"
+        method: "adaptive_mean"
+        polarity: "bright"
+        adaptive_block_size: 201
+        adaptive_c: -12.0
+      morphology:
+        open_ksize: 5
+        open_iterations: 1
+        close_ksize: 7
+        close_iterations: 1
+        fill_holes: true
+      watershed:
+        enabled: false
+        dist_ratio_thresh: 0.45
+        min_peak_distance: 25
+      candidates:
+        min_area_fraction: 0.015
+        max_area_fraction: 0.65
+        ideal_area_min: 0.04
+        ideal_area_max: 0.38
+        min_solidity: 0.75
+        min_aspect_ratio: 1.00
+        max_aspect_ratio: 2.60
+        ideal_aspect_min: 1.10
+        ideal_aspect_max: 1.75
+        min_ellipse_iou: 0.65
+        max_border_touch_fraction: 0.40
+        min_total_score: 0.35
+        weights:
+          centrality: 0.35
+          area_plausibility: 0.20
+          solidity: 0.20
+          ellipse_likeness: 0.25
+
+  - id: "exp04_revised_candidate_filtering"
+    enabled: true
+    hypothesis: >-
+      Revising candidate admissibility thresholds to tolerate slight background
+      merges or border contact (lower min_solidity, min_ellipse_iou; higher
+      max_border_touch_fraction) while tightening false-positive safeguards
+      (higher min_total_score, tighter max_area_fraction and max_aspect_ratio)
+      will recover valid eggs discarded by rigid baseline filters.
+    exact_change: >-
+      candidates only vs exp03: min_solidity 0.75 -> 0.55; min_ellipse_iou 0.65 -> 0.40;
+      max_border_touch_fraction 0.40 -> 0.55; safeguards tightened: max_area_fraction
+      0.65 -> 0.55, ideal_area_max 0.38 -> 0.35, max_aspect_ratio 2.60 -> 2.40,
+      min_total_score 0.35 -> 0.50.
+    qualitative_result: "Best (0.95-0.98); median rises to 0.63-0.65 by retaining eggs with slight foil/cloth merges (not_damaged_118/154); worst (0.00) on ash-coated or white-tile scenes."
+    decision: "provisional_final"
+    reason: "Highest mean IoU, det. success, and median IoU on primary dev cohort under locked selection rule."
+    pipeline:
+      name: "exp04_revised_candidate_filtering"
+      preprocess:
+        blur_method: "gaussian"
+        blur_ksize: 5
+        clahe_enabled: true
+        clahe_clip_limit: 1.5
+        clahe_grid_size: 8
+      threshold:
+        channel: "hsv_v_low_sat"
+        method: "adaptive_mean"
+        polarity: "bright"
+        adaptive_block_size: 201
+        adaptive_c: -12.0
+      morphology:
+        open_ksize: 5
+        open_iterations: 1
+        close_ksize: 7
+        close_iterations: 1
+        fill_holes: true
+      watershed:
+        enabled: false
+        dist_ratio_thresh: 0.45
+        min_peak_distance: 25
+      candidates:
+        min_area_fraction: 0.015
+        max_area_fraction: 0.55
+        ideal_area_min: 0.04
+        ideal_area_max: 0.35
+        min_solidity: 0.55
+        min_aspect_ratio: 1.00
+        max_aspect_ratio: 2.40
+        ideal_aspect_min: 1.10
+        ideal_aspect_max: 1.75
+        min_ellipse_iou: 0.40
+        max_border_touch_fraction: 0.55
+        min_total_score: 0.50
+        weights:
+          centrality: 0.35
+          area_plausibility: 0.20
+          solidity: 0.20
+          ellipse_likeness: 0.25
+
+  - id: "exp05_distance_transform_watershed"
+    enabled: true
+    deliberately_not_run: true
+    hypothesis: >-
+      Distance-transform watershed would split connected/touching eggs if
+      multi-egg clusters were the primary failure mode.
+    exact_change: "Deliberately not run (watershed.enabled remains false)."
+    qualitative_result: "Not run; visual inspection of all dev images shows single-egg scenes only."
+    decision: "not_run"
+    reason: >-
+      Deliberately not run: development cohort inspection shows 0 multi-egg touching
+      clusters (all 63 primary images contain a single egg), and remaining exp04 failures
+      are white-on-white contrast, ash/foil clutter, or backlighting. A scratch diagnostic
+      with watershed.enabled=True over-split single eggs and dropped primary mean IoU from
+      0.5239 to 0.3031 (det. success 0.6667 -> 0.3016).
+    pipeline:
+      name: "exp05_distance_transform_watershed"
+      preprocess:
+        blur_method: "gaussian"
+        blur_ksize: 5
+        clahe_enabled: true
+        clahe_clip_limit: 1.5
+        clahe_grid_size: 8
+      threshold:
+        channel: "hsv_v_low_sat"
+        method: "adaptive_mean"
+        polarity: "bright"
+        adaptive_block_size: 201
+        adaptive_c: -12.0
+      morphology:
+        open_ksize: 5
+        open_iterations: 1
+        close_ksize: 7
+        close_iterations: 1
+        fill_holes: true
+      watershed:
+        enabled: true
+        dist_ratio_thresh: 0.45
+        min_peak_distance: 25
+      candidates:
+        min_area_fraction: 0.015
+        max_area_fraction: 0.55
+        ideal_area_min: 0.04
+        ideal_area_max: 0.35
+        min_solidity: 0.55
+        min_aspect_ratio: 1.00
+        max_aspect_ratio: 2.40
+        ideal_aspect_min: 1.10
+        ideal_aspect_max: 1.75
+        min_ellipse_iou: 0.40
+        max_border_touch_fraction: 0.55
+        min_total_score: 0.50
+        weights:
+          centrality: 0.35
+          area_plausibility: 0.20
+          solidity: 0.20
+          ellipse_likeness: 0.25

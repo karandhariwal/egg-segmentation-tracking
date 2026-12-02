@@ -21,6 +21,7 @@ ENV/
 .ruff_cache/
 .coverage
 htmlcov/
+tmp/
 
 # Model checkpoints & weights (keep large binaries out of Git)
 checkpoints/
