@@ -10,7 +10,7 @@ A reproducible computer-vision project for egg segmentation (pretrained SAM refe
 - **Final Technical Report (PDF):** [reports/final_project_report.pdf](reports/final_project_report.pdf)
 - **PDF Builder Script:** [scripts/build_final_report_pdf.py](scripts/build_final_report_pdf.py)
 - **Submission Checklist:** [reports/submission_checklist.md](reports/submission_checklist.md)
-- **Public Annotated Tracking Video (Google Drive):** `<PASTE_PUBLIC_GOOGLE_DRIVE_LINK_HERE>` *(upload target: `results/tracking/tracked_eggs.mp4`, SHA-256 `db92fa638c017ab1ff2e1c4790726f2f823a70339155fab71a425f66a584f464`)*
+- **Public Annotated Tracking Video (Google Drive):** [Watch `tracked_eggs.mp4` on Google Drive](https://drive.google.com/file/d/1ppEaaiKYMliBlsEeS97qJZdXisrJxgpP/view?usp=drive_link) (`results/tracking/tracked_eggs.mp4`, `10,903,901` bytes, H.264/`avc1`, SHA-256 `c9ebc033f679a6231229b771dd6d8a5e09377a8b507c4349509f58da1cf6ff13`)
 
 ## Dataset Notes
 
@@ -269,5 +269,6 @@ Generated artifacts alongside `--output`:
 ## Phase 6 Commands: Rebuild Final PDF Report (Windows PowerShell)
 
 ```powershell
+# Requires reportlab (`pip install reportlab` if not already in the environment)
 python scripts/build_final_report_pdf.py --output reports/final_project_report.pdf
 ```

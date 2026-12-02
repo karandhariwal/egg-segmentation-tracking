@@ -34,7 +34,13 @@ WARN_BG = colors.HexColor("#FEF3C7")
 WARN_BORDER = colors.HexColor("#D97706")
 HIGHLIGHT_BG = colors.HexColor("#ECFDF5")
 
-VIDEO_DRIVE_URL = "<PASTE_PUBLIC_GOOGLE_DRIVE_LINK_HERE>"
+VIDEO_DRIVE_URL = (
+    "https://drive.google.com/file/d/1ppEaaiKYMliBlsEeS97qJZdXisrJxgpP/view?usp=drive_link"
+)
+VIDEO_DRIVE_LINK_XML = (
+    f'<link href="{xml_escape(VIDEO_DRIVE_URL)}" color="#0F766E">'
+    f"<u>{xml_escape(VIDEO_DRIVE_URL)}</u></link>"
+)
 
 
 def _styles() -> dict[str, ParagraphStyle]:
@@ -143,8 +149,11 @@ def _styles() -> dict[str, ParagraphStyle]:
             "Code",
             parent=base["Code"],
             fontName="Courier",
-            fontSize=7.4,
-            leading=9.8,
+            fontSize=7.2,
+            leading=9.6,
+            leftIndent=0,
+            rightIndent=0,
+            firstLineIndent=0,
             textColor=colors.HexColor("#0F172A"),
             backColor=LIGHT_BG,
         ),
@@ -321,7 +330,7 @@ def build_pdf(out_path: Path) -> None:
                 ],
                 [
                     "Annotated Tracking Video (Google Drive)",
-                    f"{xml_escape(VIDEO_DRIVE_URL)} (upload target: results/tracking/tracked_eggs.mp4, 16.18 MB)",
+                    f"{VIDEO_DRIVE_LINK_XML}<br/>(results/tracking/tracked_eggs.mp4 &bull; 10.40 MiB &bull; H.264/avc1 &bull; SHA-256: c9ebc033...1cf6ff13)",
                 ],
                 ["Quality Checks", "ruff check src tests: clean &bull; pytest: 52 passed"],
             ],
@@ -347,9 +356,9 @@ def build_pdf(out_path: Path) -> None:
     # Section 2
     story.append(Paragraph("2. Dataset &amp; Leakage-Safe 80:20 Split (Phases 0–1)", st["H1"]))
     for b in [
-        "<b>Source Dataset:</b> 110 JPEG images across <i>train/egg</i>, <i>valid/egg</i>, "
-        "<i>test/egg</i>, and <i>train/Unlabeled</i> (2 unlabeled images excluded from labeled splits). "
-        "Only class folders were provided—zero human pixel masks exist.",
+        "<b>Source Dataset:</b> 110 JPEG images (640&times;640 RGB) across <i>train/egg</i> (75), "
+        "<i>valid/egg</i> (22), <i>test/egg</i> (11), and <i>train/Unlabeled</i> (2 unlabeled images "
+        "excluded from labeled splits). Only class folders were provided—zero human pixel masks exist.",
         "<b>Leakage Prevention:</b> Images were grouped transitively by <i>source_id</i> (prefix "
         "before <i>.rf.</i>), file SHA-256, and decoded pixel SHA-256 before splitting deterministically "
         "(<i>seed=42</i>, <i>dev_ratio=0.8</i>) into <i>results/manifests/split.csv</i>.",
@@ -504,7 +513,7 @@ def build_pdf(out_path: Path) -> None:
                     "keep_interm.",
                 ],
                 [
-                    "exp03_hsv_clahe_adaptive_mean",
+                    "exp03_hsv_clahe_<br/>adaptive_mean",
                     "CLAHE(1.5,8) + adaptive_mean(201,-12)",
                     "0.4539",
                     "0.6100",
@@ -514,7 +523,7 @@ def build_pdf(out_path: Path) -> None:
                     "keep_interm.",
                 ],
                 [
-                    "exp04_revised_candidate_filtering",
+                    "exp04_revised_<br/>candidate_filtering",
                     "Relaxed sol>=0.55, ell>=0.40; scr>=0.50",
                     "0.5275",
                     "0.6352",
@@ -524,7 +533,7 @@ def build_pdf(out_path: Path) -> None:
                     "locked final",
                 ],
                 [
-                    "exp05_distance_transform_watershed",
+                    "exp05_distance_transform_<br/>watershed",
                     "watershed.enabled=true (scratch diag.)",
                     "—",
                     "—",
@@ -885,13 +894,16 @@ def build_pdf(out_path: Path) -> None:
     story.append(Paragraph("7. Public Annotated Tracking Video", st["H1"]))
     story.append(
         Paragraph(
-            f"<b>Public Google Drive Tracking-Video Link:</b> {xml_escape(VIDEO_DRIVE_URL)}<br/>"
-            "<b>Local Rendered File:</b> <i>results/tracking/tracked_eggs.mp4</i> (16,181,023 bytes, "
-            "1280&times;720, 24.0 FPS, 1440 decodable frames, FourCC FMP4, 1,950.65 s runtime, "
-            "SHA-256 <i>db92fa638c017ab1ff2e1c4790726f2f823a70339155fab71a425f66a584f464</i>).",
+            f"<b>Public Google Drive Tracking-Video Link:</b> {VIDEO_DRIVE_LINK_XML}<br/>"
+            "<b>Local Rendered File:</b> <i>results/tracking/tracked_eggs.mp4</i> (10,903,901 bytes / "
+            "10.40 MiB, 1280&times;720, 24.0 FPS, 1440 decodable frames, H.264 <i>avc1</i> / yuv420p, "
+            "SHA-256 <i>c9ebc033f679a6231229b771dd6d8a5e09377a8b507c4349509f58da1cf6ff13</i>; post-hoc "
+            "browser-compatible re-encode via <i>ffmpeg</i> from original <i>mp4v</i> render "
+            "<i>db92fa638c017ab1ff2e1c4790726f2f823a70339155fab71a425f66a584f464</i>, 1,950.65 s tracking runtime).",
             st["Body"],
         )
     )
+    story.append(PageBreak())
     story.append(Paragraph("8. Reproducibility &amp; Verification", st["H1"]))
     story.append(
         Paragraph(
@@ -902,15 +914,17 @@ def build_pdf(out_path: Path) -> None:
         )
     )
     cmd_block = (
+        'python -m venv .venv; .\\.venv\\Scripts\\Activate.ps1; pip install -e ".[dev]"\n'
         "python -m egg_tracker.inventory --data-dir . --out results/manifests/inventory.csv\n"
-        "python -m egg_tracker.split --inventory results/manifests/inventory.csv --seed 42 --dev-ratio 0.8 --out results/manifests/split.csv\n"
+        "python -m egg_tracker.split --inventory results/manifests/inventory.csv --seed 42 --dev-ratio 0.8\n"
+        "python -m egg_tracker.split --verify-only results/manifests/split.csv\n"
         "python -m egg_tracker.reference_masks --config configs/reference_sam.yaml\n"
         "python -m egg_tracker.benchmark_eligibility --summary-csv results/reference_masks_full/summary.csv\n"
         "python -m egg_tracker.experiments --config configs/experiments.yaml\n"
         "python -m egg_tracker.evaluate --config configs/final_classical.yaml --split evaluation\n"
-        "python -m egg_tracker.track_video --input data/video/input.mp4 --output results/tracking/tracked_eggs.mp4 --config configs/tracking.yaml\n"
-        "ruff check src tests\n"
-        "pytest"
+        "python -m egg_tracker.track_video --input data/video/input.mp4 --output results/tracking/tracked_eggs.mp4\n"
+        "python scripts/build_final_report_pdf.py --output reports/final_project_report.pdf\n"
+        "ruff check src tests; pytest"
     )
     story.append(
         Table(
@@ -957,7 +971,7 @@ def build_pdf(out_path: Path) -> None:
                 [
                     "Final tracked MP4 (gitignored)",
                     "results/tracking/tracked_eggs.mp4",
-                    "SHA-256 db92fa63...a584f464",
+                    "SHA-256 c9ebc033...1cf6ff13 (H.264; mp4v: db92fa63...)",
                 ],
                 ["Automated test suite", "tests/ (7 modules)", "52 passed; ruff clean"],
             ],

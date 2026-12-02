@@ -9,7 +9,7 @@
 | **Dataset Scope** | 110 JPEG images (`108` labeled, `2` `Unlabeled` excluded) + 1 local video (`1440` readable frames, `1280x720`, `24.0 FPS`) |
 | **Locked Classical Config (`Task 2/3`)** | `configs/final_classical.yaml` (`exp04_revised_candidate_filtering`, SHA-256 `850338f2f40ee6c4721bd4d1747e9070f22c026657018367fa15e448dce2c2db`) |
 | **Final Video Tracking Config (`Task 4`)** | `configs/tracking.yaml` (`T3_reid_m5_d45_c70`, SHA-256 `da65363c40812ff3210b951b5579207de9d85eec6560d2f93cda2c6e7008c70e`) |
-| **Annotated Tracking Video (Public Link)** | `<PASTE_PUBLIC_GOOGLE_DRIVE_LINK_HERE>` *(pending manual upload of `results/tracking/tracked_eggs.mp4`)* |
+| **Annotated Tracking Video (Public Link)** | [Google Drive (`tracked_eggs.mp4`)](https://drive.google.com/file/d/1ppEaaiKYMliBlsEeS97qJZdXisrJxgpP/view?usp=drive_link) (`10,903,901` bytes, H.264/`avc1`, SHA-256 `c9ebc033f679a6231229b771dd6d8a5e09377a8b507c4349509f58da1cf6ff13`) |
 | **Automated Test Suite** | `52 passed` (`pytest`), `ruff check src tests` clean |
 
 ---
@@ -27,7 +27,7 @@ This project implements a reproducible, interview-ready computer-vision pipeline
 
 ## 2. Dataset Description and Leakage-Safe 80:20 Split (Phases 0–1)
 
-- **Source Export:** The supplied Roboflow dataset contains **110 JPEG images** across `train/egg`, `valid/egg`, `test/egg`, and `train/Unlabeled` (`2` unlabeled images). It provides class-folder labels only, with **no human pixel-level masks**.
+- **Source Export:** The supplied Roboflow dataset contains **110 JPEG images** (`640×640` RGB) across `train/egg` (`75`), `valid/egg` (`22`), `test/egg` (`11`), and `train/Unlabeled` (`2` unlabeled images). It provides class-folder labels only, with **no human pixel-level masks**.
 - **Why Supplied Folders Were Not Used Directly:** Roboflow exports often place augmented or near-duplicate variants of the same source photograph across `train/`, `valid/`, and `test/`. Splitting naively at the file level risks train/test leakage.
 - **Leakage-Safe Grouping & Splitting (`seed=42`, `dev_ratio=0.8`):**
   1. `egg_tracker.inventory` scans all image files, records dimensions and `source_id` (the filename prefix before `.rf.`), and computes both raw file SHA-256 and decoded pixel SHA-256 (`results/manifests/inventory.csv`).
@@ -147,7 +147,7 @@ Generated charts and grids under `results/evaluation/`:
 | `T5_reid_permissive_diag` | `m=5, reid=True, d=120, dist<=250, area>=0.55, conf>=0.50` | 4 / 4 | 0 | 4 | 46 (8) | 0 | **1** | `rejected_id_switch` (`ID 2` Hard-Boiled Egg jumped `186 px` onto Raw Egg at `f=755`) |
 
 ### 6.3 Final Tracking Deliverable & Five-ID Continuity Table
-- **Final Output MP4:** `results/tracking/tracked_eggs.mp4` (`16,181,023` bytes, SHA-256 `db92fa638c017ab1ff2e1c4790726f2f823a70339155fab71a425f66a584f464`, `1280x720`, `24.0 FPS`, FourCC `FMP4`, `1440` decodable frames, `1950.647 s` runtime).
+- **Final Output MP4:** `results/tracking/tracked_eggs.mp4` (`10,903,901` bytes / `10.40 MiB`, SHA-256 `c9ebc033f679a6231229b771dd6d8a5e09377a8b507c4349509f58da1cf6ff13`, `1280x720`, `24.0 FPS`, H.264 `avc1` / `yuv420p` with `+faststart`, `1440` decodable frames; post-hoc browser-compatible H.264 re-encode via `ffmpeg` from the original `mp4v/FMP4` tracking render `16,181,023` bytes, SHA-256 `db92fa638c017ab1ff2e1c4790726f2f823a70339155fab71a425f66a584f464`, `1950.647 s` tracking runtime, without re-running tracking or altering any config).
 - **Totals:** `1234` detections, `46` missed coasting rows, `5` unique confirmed IDs (`0` unconfirmed), `3` reactivations, `8` expiration events, `max_concurrent_tracks = 2`, **`0` false-positive tracks**, **`0` observed ID switches**.
 
 | Track ID | Physical Egg | Span (Frames) | Detected / Missed | Reactivations Preserving ID | Deliberate New-ID / Termination Boundary |
@@ -165,8 +165,8 @@ When a hand lifts an egg off the table and carries it `500–720 px` across the 
 
 ## 7. Public Google Drive Annotated Tracking-Video Link
 
-- **Public Google Drive URL (`tracked_eggs.mp4`):** `<PASTE_PUBLIC_GOOGLE_DRIVE_LINK_HERE>`
-- **Upload Target File:** `results/tracking/tracked_eggs.mp4` (`16,181,023` bytes, SHA-256 `db92fa638c017ab1ff2e1c4790726f2f823a70339155fab71a425f66a584f464`)
+- **Public Google Drive URL (`tracked_eggs.mp4`):** https://drive.google.com/file/d/1ppEaaiKYMliBlsEeS97qJZdXisrJxgpP/view?usp=drive_link
+- **Delivered Video File:** `results/tracking/tracked_eggs.mp4` (`10,903,901` bytes, H.264/`avc1`, `1280x720`, `24.0 FPS`, `1440` decodable frames, SHA-256 `c9ebc033f679a6231229b771dd6d8a5e09377a8b507c4349509f58da1cf6ff13`; post-hoc `ffmpeg` H.264 re-encode of original `mp4v` render `db92fa638c017ab1ff2e1c4790726f2f823a70339155fab71a425f66a584f464`, verified in `results/tracking/tracked_eggs_run_metadata.json`).
 
 ---
 
@@ -202,7 +202,10 @@ python -m egg_tracker.evaluate --config configs/final_classical.yaml --split eva
 # 5. Phase 5: Multi-egg video tracking (requires local data/video/input.mp4)
 python -m egg_tracker.track_video --input data/video/input.mp4 --output results/tracking/tracked_eggs.mp4 --config configs/tracking.yaml
 
-# 6. Lint & full automated test suite
+# 6. Rebuild PDF report (requires reportlab)
+python scripts/build_final_report_pdf.py --output reports/final_project_report.pdf
+
+# 7. Lint & full automated test suite
 ruff check src tests
 pytest
 ```
@@ -216,7 +219,7 @@ pytest
 | Tuned tracking config (`T3`) | `configs/tracking.yaml` | `da65363c40812ff3210b951b5579207de9d85eec6560d2f93cda2c6e7008c70e` |
 | SAM ViT-B checkpoint (gitignored) | `checkpoints/sam_vit_b_01ec64.pth` | `ec2df62732614e57411cdcf32a23ffdf28910380d03139ee0f4fcbe91eb8c912` |
 | Local input video (gitignored) | `data/video/input.mp4` | `4119b9de7a8eacca4d924e6f41c7a6f1430ed82dc6bd159d23aa325f5b4ace16` |
-| Final annotated video (gitignored) | `results/tracking/tracked_eggs.mp4` | `db92fa638c017ab1ff2e1c4790726f2f823a70339155fab71a425f66a584f464` |
+| Final annotated video (gitignored) | `results/tracking/tracked_eggs.mp4` | `c9ebc033f679a6231229b771dd6d8a5e09377a8b507c4349509f58da1cf6ff13` (H.264; original `mp4v`: `db92fa63...`) |
 | Evaluation & tracking exports | `results/evaluation/`, `results/tracking/` | CSV/JSON/summary/provenance/contact sheets |
 | Automated tests & linter | `tests/` (`7` test modules) | `52 passed` (`pytest`), `ruff check src tests` clean |
 
